@@ -36,7 +36,21 @@ function dateLabel(date) {
   return new Intl.DateTimeFormat("en", {
     month: "short",
     day: "numeric",
+    timeZone: "UTC",
   }).format(new Date(date));
+}
+
+function expiresSoon(date) {
+  if (!date) return false;
+  const today = new Date();
+  const todayUtc = Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate()
+  );
+  const expiryUtc = Date.parse(`${date.slice(0, 10)}T00:00:00.000Z`);
+  const days = (expiryUtc - todayUtc) / 86400000;
+  return days >= 0 && days <= 7;
 }
 
 function App() {
@@ -68,14 +82,7 @@ function App() {
   }, [refresh]);
 
   const lowStock = items.filter((item) => item.quantity <= item.lowStockAt);
-  const expiring = items.filter((item) => {
-    if (!item.expiryDate) return false;
-    const days =
-      (new Date(item.expiryDate).setHours(0, 0, 0, 0) -
-        new Date().setHours(0, 0, 0, 0)) /
-      86400000;
-    return days >= 0 && days <= 7;
-  });
+  const expiring = items.filter((item) => expiresSoon(item.expiryDate));
 
   const visibleItems = useMemo(() => {
     const query = search.trim().toLowerCase();
