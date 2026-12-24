@@ -1,0 +1,15 @@
+{
+  "name": "pantry-pilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A full-stack pantry inventory manager built with MongoDB, Express, React, and Node.js.",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm run build --prefix client",
+    "test": "npm test --prefix server",
+    "seed": "npm run seed --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
