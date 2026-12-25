@@ -54,7 +54,18 @@ npm test
 npm run build
 ```
 
-The API tests use an in-memory MongoDB instance, so they do not modify your configured database. The production build creates static files in `client/dist`; deploy the API and frontend separately and set `VITE_API_URL` to the deployed API's `/api` URL.
+The API tests use an in-memory MongoDB instance, so they do not modify your configured database. The production build creates static files in `client/dist`.
+
+## Deploy (Render API + Vercel frontend)
+
+Deployment configuration is included in `render.yaml` and `client/vercel.json`. A live deployment still needs your Render, Vercel, and MongoDB Atlas accounts.
+
+1. **Create MongoDB Atlas resources.** Create a cluster and database user, then copy the application's `mongodb+srv://` connection string. In Atlas Network Access, allow only the Render service's outbound IP ranges when possible. Do not use `0.0.0.0/0` unless you understand and accept the additional exposure.
+2. **Deploy the API on Render.** In Render, create a Blueprint from this repository and deploy `render.yaml`. Set `MONGODB_URI` to the Atlas connection string in Render's private environment-variable settings. Set `CLIENT_URL` to the Vercel production origin (for example, `https://your-project.vercel.app`).
+3. **Deploy the frontend on Vercel.** Import this repository, set the Root Directory to `client`, and add `VITE_API_URL` with the Render API URL ending in `/api` (for example, `https://pantry-pilot-api.onrender.com/api`). Deploy the project.
+4. **Verify the deployment.** Open `https://<your-render-service>.onrender.com/api/health` and expect `{"status":"ok"}`. Then open the Vercel URL and confirm the pantry loads. If you receive a CORS error, update Render's `CLIENT_URL` to exactly match the Vercel origin and redeploy.
+
+Keep `MONGODB_URI` only in Render's private environment settings. `VITE_API_URL` is intentionally public because it is compiled into the browser bundle. Never commit production credentials or paste them into chat.
 
 ## Demo
 
@@ -75,4 +86,4 @@ The assessment requests 3–5 Code0-assisted development activities. I could not
 
 - This demo has no accounts or per-user data isolation; do not expose it publicly with private inventory data.
 - Expiration reminders are shown in the app, not sent as notifications.
-- No hosted service or production database is included.
+- A live hosted deployment is not included until the provider accounts and Atlas cluster are configured.

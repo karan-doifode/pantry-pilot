@@ -10,6 +10,7 @@ const categories = [
   "Other",
 ];
 const units = ["pieces", "g", "kg", "ml", "L", "packs"];
+const apiBaseUrl = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 const emptyForm = {
   name: "",
   category: "Produce",
@@ -20,7 +21,7 @@ const emptyForm = {
 };
 
 async function request(path, options) {
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
