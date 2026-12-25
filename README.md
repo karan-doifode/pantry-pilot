@@ -63,32 +63,46 @@ The API tests use an in-memory MongoDB instance, so they do not modify your conf
 
 ## Deploy (Render API + Vercel frontend)
 
-Deployment configuration is included in `render.yaml` and `client/vercel.json`. The frontend is deployed at <https://pantry-pilot-pearl.vercel.app>. The Render API service has been provisioned and built, but cannot start until `MONGODB_URI` is set in Render.
+Deployment configuration is included in `render.yaml` and `client/vercel.json`.
 
-1. **Create MongoDB Atlas resources.** Create a cluster and database user, then copy the application's `mongodb+srv://` connection string. In Atlas Network Access, allow only the Render service's outbound IP ranges when possible. Do not use `0.0.0.0/0` unless you understand and accept the additional exposure.
-2. **Connect the API to MongoDB.** In the existing Render service's private environment settings, set `MONGODB_URI` to the Atlas connection string. Render already generates `JWT_SECRET` and has `CLIENT_URL` set to the deployed frontend origin. Save the setting and allow Render to redeploy.
-3. **Verify the deployment.** Open <https://pantry-pilot-api.onrender.com/api/health> and expect `{"status":"ok"}`. Then open the Vercel URL and register an account. If you receive a CORS error, update Render's `CLIENT_URL` to exactly match the Vercel origin and redeploy.
+The live application is deployed at <https://pantry-pilot-pearl.vercel.app>, with its API at <https://pantry-pilot-api.onrender.com>. The API uses MongoDB Atlas; `MONGODB_URI` and `JWT_SECRET` are stored in Render's private environment settings, not in this repository.
 
-Keep `MONGODB_URI` only in Render's private environment settings. `VITE_API_URL` is intentionally public because it is compiled into the browser bundle. Never commit production credentials or paste them into chat.
+To reproduce the deployment:
 
-## Demo
+1. Create a MongoDB Atlas database user with only `readWrite` access to `pantry-pilot`. Allow the Render service's outbound IP ranges in Atlas Network Access.
+2. Set `MONGODB_URI` in Render's private environment settings. Include `/pantry-pilot` in the URI path before any query options so Mongoose uses the authorized database. Render generates `JWT_SECRET`; set `CLIENT_URL` to the exact Vercel origin.
+3. Set the frontend's `VITE_API_URL` to the Render API's `/api` URL in Vercel and deploy.
+4. Verify <https://pantry-pilot-api.onrender.com/api/health> returns `{"status":"ok"}`, then register or sign in and add a pantry item from the frontend.
 
-The frontend is live at <https://pantry-pilot-pearl.vercel.app>. Until the Atlas connection is configured in Render, registration and sign-in will not work because the API cannot start. After connecting the database, use this walkthrough:
+Keep production credentials only in the hosting providers' private environment settings. `VITE_API_URL` is intentionally public because it is compiled into the browser bundle. Never commit credentials or paste them into chat.
 
-1. Start MongoDB and the app with `npm run dev`, then register an account.
-2. To load sample items, set `SEED_EMAIL` to the registered address and run `npm run seed`.
-3. Add a pantry item, edit its quantity to clear its low-stock status, then search or filter the list.
-4. Sign out and create a second account to verify it cannot see the first account's items; remove an item when done.
+**Network access note:** This Atlas project currently has a `0.0.0.0/0` IP access entry, which permits connection attempts from any IP. Remove it after confirming that no other services using this Atlas project depend on it; prefer specific service IP ranges.
 
-The API integration tests also exercise create, list, update, delete, and invalid-input workflows against an in-memory MongoDB instance.
+## Screenshots and demo
+
+The hosted app is available at <https://pantry-pilot-pearl.vercel.app>.
+
+| Sign in | Empty pantry |
+| --- | --- |
+| ![Pantry Pilot sign-in screen](./docs/screenshots/sign-in.png) | ![Pantry Pilot empty pantry overview](./docs/screenshots/pantry-empty.png) |
+
+| Add an item | Low-stock item |
+| --- | --- |
+| ![Pantry Pilot add-item form](./docs/screenshots/add-item-form.png) | ![Pantry Pilot pantry with a low-stock item](./docs/screenshots/low-stock-item.png) |
+
+The database screenshot below shows the persisted account document. Personal account identifiers and the password hash have been redacted.
+
+![Redacted MongoDB Atlas user document](./docs/screenshots/atlas-user-record.png)
+
+To try the main workflow, create an account, add an item, edit its quantity, and use search or filters to find it. You can also sign out and create a second account to verify that each account sees only its own pantry. The API integration tests exercise create, list, update, delete, authentication, and invalid-input workflows against an in-memory MongoDB instance.
 
 ## Code0 development experience
 
-The assessment requests 3–5 Code0-assisted development activities. I could not complete these activities in this session: VS Code reported user activity each time I tried to open its Extensions view, and I did not bypass that restriction or claim unperformed Code0 usage. The extension must be installed and used before this section can honestly describe Code0-assisted tasks. The implementation and tests below were independently reviewed and run without claiming Code0 assistance.
+The assessment requests 3–5 Code0-assisted development activities. Code0 was not used during this implementation, so I cannot honestly claim Code0-assisted tasks. This requirement remains outstanding: use the Code0 VS Code extension for several specific development or review tasks, independently verify each result, and replace this note with the actual tasks and outcomes before submitting.
 
 ## Known limitations
 
 - Existing inventory records created before authentication have no owner and are intentionally not exposed to any account. Back up the database and explicitly migrate those records to an account before expecting them to appear; the app does not guess an owner.
 - Signing out clears the browser's session token; already-issued tokens remain valid until their configured expiry (one day by default).
 - Expiration reminders are shown in the app, not sent as notifications.
-- A live hosted deployment is not included until the provider accounts and Atlas cluster are configured.
+- The free Render service may spin down when idle, so the first request after inactivity can take about 50 seconds or longer.
