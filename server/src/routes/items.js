@@ -14,7 +14,9 @@ function validateId(req, res, next) {
 
 router.get("/", async (req, res, next) => {
   try {
-    const items = await PantryItem.find().sort({ name: 1 }).lean();
+    const items = await PantryItem.find({ user: req.user._id })
+      .sort({ name: 1 })
+      .lean();
     res.json(items);
   } catch (error) {
     next(error);
@@ -34,7 +36,10 @@ router.post("/", async (req, res, next) => {
   }
 
   try {
-    const item = await PantryItem.create(parsed.data);
+    const item = await PantryItem.create({
+      ...parsed.data,
+      user: req.user._id,
+    });
     res.status(201).json(item);
   } catch (error) {
     next(error);
@@ -54,10 +59,11 @@ router.put("/:id", validateId, async (req, res, next) => {
   }
 
   try {
-    const item = await PantryItem.findByIdAndUpdate(req.params.id, parsed.data, {
-      returnDocument: "after",
-      runValidators: true,
-    });
+    const item = await PantryItem.findOneAndUpdate(
+      { _id: req.params.id, user: req.user._id },
+      parsed.data,
+      { returnDocument: "after", runValidators: true }
+    );
     if (!item) {
       return res.status(404).json({ error: "Item not found." });
     }
@@ -69,7 +75,10 @@ router.put("/:id", validateId, async (req, res, next) => {
 
 router.delete("/:id", validateId, async (req, res, next) => {
   try {
-    const item = await PantryItem.findByIdAndDelete(req.params.id);
+    const item = await PantryItem.findOneAndDelete({
+      _id: req.params.id,
+      user: req.user._id,
+    });
     if (!item) {
       return res.status(404).json({ error: "Item not found." });
     }

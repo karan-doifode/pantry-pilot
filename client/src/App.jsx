@@ -20,14 +20,21 @@ const emptyForm = {
   expiryDate: "",
 };
 
-async function request(path, options) {
+async function request(path, options = {}, token = "") {
+  const headers = { ...options.headers };
+  if (options.body) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(`${apiBaseUrl}${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers,
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error || "Something went wrong. Please try again.");
+    const error = new Error(
+      payload.error || "Something went wrong. Please try again."
+    );
+    error.status = response.status;
+    throw error;
   }
   return response.status === 204 ? null : response.json();
 }
@@ -55,6 +62,16 @@ function expiresSoon(date) {
 }
 
 function App() {
+  const [token, setToken] = useState(
+    () => sessionStorage.getItem("pantry-pilot-token") || ""
+  );
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState("login");
+  const [authForm, setAuthForm] = useState({ email: "", password: "" });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All categories");
@@ -66,21 +83,91 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  useEffect(() => {
+    if (!token) {
+      setAuthLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    request("/auth/me", {}, token)
+      .then(({ user: sessionUser }) => {
+        if (active) setUser(sessionUser);
+      })
+      .catch((err) => {
+        if (active) {
+          if (err.status === 401) {
+            sessionStorage.removeItem("pantry-pilot-token");
+            setToken("");
+            setAuthMessage("Your session expired. Please sign in again.");
+          } else {
+            setAuthError("Unable to verify your session right now. Check your connection and try again.");
+          }
+        }
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setItems(await request("/items"));
+      setItems(await request("/items", {}, token));
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        endSession("Your session expired. Please sign in again.");
+      } else {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (user && token) {
+      refresh();
+    } else {
+      setItems([]);
+      setLoading(false);
+    }
+  }, [refresh, token, user]);
+
+  function endSession(message = "") {
+    sessionStorage.removeItem("pantry-pilot-token");
+    setToken("");
+    setUser(null);
+    setItems([]);
+    setError("");
+    setAuthMessage(message);
+  }
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthMessage("");
+    try {
+      const session = await request(`/auth/${authMode}`, {
+        method: "POST",
+        body: JSON.stringify(authForm),
+      });
+      sessionStorage.setItem("pantry-pilot-token", session.token);
+      setToken(session.token);
+      setUser(session.user);
+      setAuthForm({ email: "", password: "" });
+    } catch (err) {
+      setAuthError(err.message);
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   const lowStock = items.filter((item) => item.quantity <= item.lowStockAt);
   const expiring = items.filter((item) => expiresSoon(item.expiryDate));
@@ -134,12 +221,16 @@ function App() {
       await request(editing ? `/items/${dialog}` : "/items", {
         method: editing ? "PUT" : "POST",
         body: JSON.stringify(payload),
-      });
+      }, token);
       setDialog(null);
       setNotice(editing ? "Pantry item updated." : "Pantry item added.");
       await refresh();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        endSession("Your session expired. Please sign in again.");
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -148,11 +239,15 @@ function App() {
   async function removeItem(item) {
     if (!window.confirm(`Remove ${item.name} from your pantry?`)) return;
     try {
-      await request(`/items/${item._id}`, { method: "DELETE" });
+      await request(`/items/${item._id}`, { method: "DELETE" }, token);
       setNotice(`${item.name} removed.`);
       await refresh();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        endSession("Your session expired. Please sign in again.");
+      } else {
+        setError(err.message);
+      }
     }
   }
 
@@ -160,7 +255,87 @@ function App() {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   }
 
-  const initials = "PP";
+  function setAuthField(event) {
+    setAuthForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  }
+
+  const initials = user ? user.email.slice(0, 1).toUpperCase() : "PP";
+
+  if (authLoading) {
+    return <main className="auth-loading" aria-live="polite">Opening your pantry…</main>;
+  }
+
+  if (!user) {
+    return (
+      <main className="auth-screen">
+        <section className="auth-card">
+          <a className="brand auth-brand" href="#" aria-label="Pantry Pilot home">
+            <span className="brand-mark">p.</span>
+            <span>pantry pilot</span>
+          </a>
+          <p className="eyebrow">{authMode === "login" ? "WELCOME BACK" : "YOUR KITCHEN, YOUR SPACE"}</p>
+          <h1>{authMode === "login" ? <>A little more <em>in control.</em></> : <>Make room for <em>good things.</em></>}</h1>
+          <p className="auth-intro">
+            {authMode === "login"
+              ? "Sign in to pick up where you left off."
+              : "Create an account to start your own pantry."}
+          </p>
+          {authMessage && <div className="notice" role="status">{authMessage}</div>}
+          {authError && <div className="error-banner" role="alert">{authError}</div>}
+          <form className="auth-form" onSubmit={submitAuth}>
+            <label className="field full">
+              Email address
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength="254"
+                value={authForm.email}
+                onChange={setAuthField}
+              />
+            </label>
+            <label className="field full">
+              Password
+              <input
+                name="password"
+                type="password"
+                autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                minLength="12"
+                maxLength="128"
+                required
+                value={authForm.password}
+                onChange={setAuthField}
+              />
+            </label>
+            {authMode === "register" && (
+              <p className="password-hint">Use at least 12 characters. Passwords are never stored as plain text.</p>
+            )}
+            <button className="primary-button auth-submit" disabled={authBusy}>
+              {authBusy
+                ? "Please wait…"
+                : authMode === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </button>
+          </form>
+          <p className="auth-switch">
+            {authMode === "login" ? "New to Pantry Pilot?" : "Already have an account?"}
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode(authMode === "login" ? "register" : "login");
+                setAuthError("");
+                setAuthForm({ email: "", password: "" });
+              }}
+            >
+              {authMode === "login" ? "Create an account" : "Sign in"}
+            </button>
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -180,8 +355,7 @@ function App() {
         </div>
         <div className="profile">
           <div className="avatar">{initials}</div>
-          <div><strong>My kitchen</strong><small>Home pantry</small></div>
-          <span className="profile-dots">···</span>
+          <div><strong>My kitchen</strong><small>{user.email}</small></div>
         </div>
       </aside>
 
@@ -193,6 +367,7 @@ function App() {
               weekday: "short", month: "short", day: "numeric",
             }).format(new Date())}</span>
             <div className="avatar small">{initials}</div>
+            <button className="logout-button" onClick={() => endSession()}>Sign out</button>
           </div>
         </header>
 
