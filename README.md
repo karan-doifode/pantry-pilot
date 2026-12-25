@@ -63,18 +63,17 @@ The API tests use an in-memory MongoDB instance, so they do not modify your conf
 
 ## Deploy (Render API + Vercel frontend)
 
-Deployment configuration is included in `render.yaml` and `client/vercel.json`. A live deployment still needs your Render, Vercel, and MongoDB Atlas accounts.
+Deployment configuration is included in `render.yaml` and `client/vercel.json`. The frontend is deployed at <https://pantry-pilot-pearl.vercel.app>. The Render API service has been provisioned and built, but cannot start until `MONGODB_URI` is set in Render.
 
 1. **Create MongoDB Atlas resources.** Create a cluster and database user, then copy the application's `mongodb+srv://` connection string. In Atlas Network Access, allow only the Render service's outbound IP ranges when possible. Do not use `0.0.0.0/0` unless you understand and accept the additional exposure.
-2. **Deploy the API on Render.** In Render, create a Blueprint from this repository and deploy `render.yaml`. Set `MONGODB_URI` to the Atlas connection string in Render's private environment-variable settings. Set `CLIENT_URL` to the Vercel production origin (for example, `https://your-project.vercel.app`). Render generates `JWT_SECRET` for the service.
-3. **Deploy the frontend on Vercel.** Import this repository, set the Root Directory to `client`, and add `VITE_API_URL` with the Render API URL ending in `/api` (for example, `https://pantry-pilot-api.onrender.com/api`). Deploy the project.
-4. **Verify the deployment.** Open `https://<your-render-service>.onrender.com/api/health` and expect `{"status":"ok"}`. Then open the Vercel URL and confirm the pantry loads. If you receive a CORS error, update Render's `CLIENT_URL` to exactly match the Vercel origin and redeploy.
+2. **Connect the API to MongoDB.** In the existing Render service's private environment settings, set `MONGODB_URI` to the Atlas connection string. Render already generates `JWT_SECRET` and has `CLIENT_URL` set to the deployed frontend origin. Save the setting and allow Render to redeploy.
+3. **Verify the deployment.** Open <https://pantry-pilot-api.onrender.com/api/health> and expect `{"status":"ok"}`. Then open the Vercel URL and register an account. If you receive a CORS error, update Render's `CLIENT_URL` to exactly match the Vercel origin and redeploy.
 
 Keep `MONGODB_URI` only in Render's private environment settings. `VITE_API_URL` is intentionally public because it is compiled into the browser bundle. Never commit production credentials or paste them into chat.
 
 ## Demo
 
-No hosted demo is configured yet. For a short local walkthrough:
+The frontend is live at <https://pantry-pilot-pearl.vercel.app>. Until the Atlas connection is configured in Render, registration and sign-in will not work because the API cannot start. After connecting the database, use this walkthrough:
 
 1. Start MongoDB and the app with `npm run dev`, then register an account.
 2. To load sample items, set `SEED_EMAIL` to the registered address and run `npm run seed`.
